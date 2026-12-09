@@ -78,7 +78,7 @@
 <body>
 
     <!-- ================= МҰҒАЛІМ ЭКРАНЫ ================= -->
-    <div id="teacher-panel" class="container" style="text-align: center;">
+    <div id="teacher-panel" class="container" style="text-align: center; display: none;">
         <h1>🌱 Экологиялық инновациялар</h1>
         <p class="subtitle">Оқушылардың нәтижелері нақты уақытта осында шығады</p>
         
@@ -100,8 +100,6 @@
 
     <!-- ================= ОҚУШЫ ЭКРАНЫ ================= -->
     <div id="student-game" class="container" style="display: none;">
-        
-        <!-- 1. Есім енгізу экраны -->
         <div id="name-screen">
             <h1 style="text-align: center; margin-bottom: 20px;">🌱 Шындық немесе Жалған?</h1>
             <div class="input-group">
@@ -112,7 +110,6 @@
             </div>
         </div>
 
-        <!-- 2. Викторина экраны -->
         <div id="quiz-screen" class="hidden">
             <div style="display:flex; justify-content: space-between; margin-bottom: 15px; color: #a8d8ea; font-size: 0.9rem;">
                 <span id="display-name">Қатысушы: ...</span>
@@ -136,41 +133,20 @@
             <button class="btn btn-primary" id="nextBtn" style="width: 100%; display: none;">Келесі сұрақ ➡️</button>
         </div>
 
-        <!-- 3. Нәтиже экраны -->
         <div id="result-screen" class="hidden" style="text-align: center;">
             <h1>🏆 Ойын аяқталды!</h1>
             <p style="font-size: 2.5rem; font-weight: 900; color: #2ecc71; margin: 20px 0;" id="finalScore">0/50</p>
             <p id="sending-status" style="color: #ffb347; font-weight: bold; margin-bottom: 20px;">Нәтиже мұғалімге жіберілуде...</p>
-            <p style="color: #a8d8ea; font-size: 0.9rem;">Мұғалімнің экранына қараңыз. Есіміңіз шықты ма?</p>
         </div>
-
     </div>
 
-    <!-- ================= JAVASCRIPT ЛОГИКАСЫ ================= -->
-    <script type="module">
-        // Firebase-ті импорттау (CDN арқылы)
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-        import { getDatabase, ref, push, onChildAdded, remove } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
-
-        // ==========================================
-        // 🔴 МАҢЫЗДЫ: ОРТАҚ ДЕРЕКҚОР БАПТАУЫ
-        // Бұл демо база. Оқушылар мен мұғалім осы базаға қосылады.
-        // ==========================================
-        const firebaseConfig = {
-            databaseURL: "https://eco-quiz-demo-default-rtdb.firebaseio.com/"
-        };
-        const app = initializeApp(firebaseConfig);
-        const db = getDatabase(app);
-        const resultsRef = ref(db, 'results');
-
-        // Бетті анықтау: егер сілтемеде ?game=true болса, оқушы ойыны ашылады
+    <script>
+        // Бетті анықтау
         const urlParams = new URLSearchParams(window.location.search);
         const isStudent = urlParams.get('game') === 'true';
 
-        // DOM элементтері
         const teacherPanel = document.getElementById('teacher-panel');
         const studentGame = document.getElementById('student-game');
-        const resultsList = document.getElementById('results-list');
 
         if (!isStudent) {
             // ================= МҰҒАЛІМ БӨЛІГІ =================
@@ -190,34 +166,40 @@
                 correctLevel : QRCode.CorrectLevel.H
             });
 
-            // Дерекқордан нәтижелерді тыңдау (Real-time)
-            let totalStudents = 0;
-            onChildAdded(resultsRef, (snapshot) => {
-                const data = snapshot.val();
-                totalStudents++;
+            // Нәтижелерді жергілікті жадыдан (LocalStorage) оқу
+            function loadResults() {
+                const results = JSON.parse(localStorage.getItem('ecoQuizResults') || '[]');
+                const resultsList = document.getElementById('results-list');
                 
-                // Ескі "нәтиже жоқ" жазуын өшіру
-                const emptyMsg = resultsList.querySelector('p');
-                if (emptyMsg) emptyMsg.remove();
+                if (results.length === 0) {
+                    resultsList.innerHTML = '<p style="text-align:center; color:#aaa; padding: 20px;">Әзірге нәтиже жоқ...</p>';
+                    document.getElementById('total-students').innerText = 0;
+                    return;
+                }
 
-                const div = document.createElement('div');
-                div.className = 'result-item';
-                div.innerHTML = `
-                    <span class="student-name">👤 ${data.name}</span>
-                    <span class="student-score">${data.score}/50 ұпай</span>
-                    <span class="student-time">${new Date(data.timestamp).toLocaleTimeString()}</span>
-                `;
-                resultsList.prepend(div); // Жаңа нәтиже ең жоғарыдан қосылады
-                document.getElementById('total-students').innerText = totalStudents;
-            });
+                resultsList.innerHTML = '';
+                results.reverse().forEach(data => {
+                    const div = document.createElement('div');
+                    div.className = 'result-item';
+                    div.innerHTML = `
+                        <span class="student-name">👤 ${data.name}</span>
+                        <span class="student-score">${data.score}/50 ұпай</span>
+                    `;
+                    resultsList.appendChild(div);
+                });
+                document.getElementById('total-students').innerText = results.length;
+            }
+
+            loadResults();
+
+            // Әр 2 секунд сайын жаңа нәтижелерді тексеру
+            setInterval(loadResults, 2000);
 
             // Тазалау батырмасы
             document.getElementById('clearBtn').addEventListener('click', () => {
                 if(confirm("Барлық нәтижелерді өшіруге сенімдісіз бе?")) {
-                    remove(resultsRef);
-                    resultsList.innerHTML = '<p style="text-align:center; color:#aaa; padding: 20px;">Әзірге нәтиже жоқ...</p>';
-                    totalStudents = 0;
-                    document.getElementById('total-students').innerText = 0;
+                    localStorage.removeItem('ecoQuizResults');
+                    loadResults();
                 }
             });
 
@@ -230,7 +212,6 @@
             let currentIndex = 0;
             let score = 0;
 
-            // Ойын сұрақтары
             const QUESTIONS = [
                 { statement: "«Жасыл сутек» табиғи газды немесе көмірді қайта өңдеу арқылы алынады, сондықтан өндіріс кезінде атмосфераға көп мөлшерде көмірқышқыл газы бөлінеді.", isTrue: false, explanation: "«Жасыл сутек» күн, жел сияқты жаңартылатын энергия көздерінің көмегімен суды электролиздеу арқылы өндіріледі." },
                 { statement: "Көміртекті ұстау және сақтау (CCS) технологиясы ірі зауыттардан шығатын CO₂ газын ауаға жібермей ұстап қалып, жер астына оқшаулауға мүмкіндік береді.", isTrue: true, explanation: "Бұл тұжырым шындыққа сәйкес келеді." },
@@ -239,7 +220,6 @@
                 { statement: "Күн және жел электр станциялары ауа райы мен тәулік уақытына тәуелді емес, сондықтан олар қосымша энергия жинақтағыш батареяларды қажет етпейді.", isTrue: false, explanation: "Күн мен жел ауа райына тәуелді, сондықтан энергияны жинақтау үшін аккумуляторлар қажет." }
             ];
 
-            // Есім енгізу экранының логикасы
             document.getElementById('start-btn').addEventListener('click', () => {
                 studentName = document.getElementById('student-name').value.trim();
                 if (!studentName) {
@@ -252,14 +232,12 @@
                 loadQuestion();
             });
 
-            // Сұрақты жүктеу
             function loadQuestion() {
                 const q = QUESTIONS[currentIndex];
                 document.getElementById('statementText').innerText = q.statement;
                 document.getElementById('currentQ').innerText = currentIndex + 1;
                 document.getElementById('totalQ').innerText = QUESTIONS.length;
                 
-                // Блоктарды қалпына келтіру
                 document.getElementById('trueBtn').disabled = false;
                 document.getElementById('falseBtn').disabled = false;
                 document.getElementById('statementCard').className = 'statement-card';
@@ -267,7 +245,6 @@
                 document.getElementById('nextBtn').style.display = 'none';
             }
 
-            // Жауапты өңдеу
             function handleAnswer(userSaysTrue) {
                 const q = QUESTIONS[currentIndex];
                 const isCorrect = (userSaysTrue === q.isTrue);
@@ -296,7 +273,6 @@
                 }
             }
 
-            // Келесі сұрақ
             document.getElementById('nextBtn').addEventListener('click', () => {
                 currentIndex++;
                 if (currentIndex >= QUESTIONS.length) {
@@ -306,26 +282,19 @@
                 loadQuestion();
             });
 
-            // Ойынды аяқтау және нәтижені жіберу
             function finishQuiz() {
                 document.getElementById('quiz-screen').style.display = 'none';
                 document.getElementById('result-screen').style.display = 'block';
                 document.getElementById('finalScore').innerText = `${score}/50 ұпай`;
 
-                // Firebase-ке нәтижені жіберу
-                push(resultsRef, {
-                    name: studentName,
-                    score: score,
-                    timestamp: Date.now()
-                }).then(() => {
-                    document.getElementById('sending-status').innerText = "✅ Нәтиже сәтті жіберілді! Мұғалімге көрінеді.";
-                }).catch((error) => {
-                    document.getElementById('sending-status').innerText = "❌ Қате кетті. Интернетті тексеріңіз.";
-                    console.error(error);
-                });
+                // Нәтижені браузердің жергілікті жадына сақтау
+                let results = JSON.parse(localStorage.getItem('ecoQuizResults') || '[]');
+                results.push({ name: studentName, score: score });
+                localStorage.setItem('ecoQuizResults', JSON.stringify(results));
+
+                document.getElementById('sending-status').innerText = "✅ Нәтиже сақталды! Мұғалімге көрінеді.";
             }
 
-            // Батырмаларды байлау
             document.getElementById('trueBtn').addEventListener('click', () => handleAnswer(true));
             document.getElementById('falseBtn').addEventListener('click', () => handleAnswer(false));
         }
